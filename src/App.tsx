@@ -20,6 +20,7 @@ export default function App() {
   const [targetSectionIndex, setTargetSectionIndex] = useState<string | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<ArchivePhotoItem | null>(null);
   const [printScope, setPrintScope] = useState<string>('all');
+  const [printInitialTab, setPrintInitialTab] = useState<'print' | 'html-preview'>('print');
   const [autoPrint, setAutoPrint] = useState<boolean>(false);
 
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => {
@@ -81,13 +82,23 @@ export default function App() {
     setTargetSectionIndex(null);
     if (view === 'print') {
       setPrintScope('all');
+      setPrintInitialTab('print');
       setAutoPrint(false);
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  const handleOpenHtmlWorkspace = () => {
+    setPrintScope('all');
+    setPrintInitialTab('html-preview');
+    setAutoPrint(false);
+    setActiveView('print');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   const handleTriggerPrint = (scope: string) => {
     setPrintScope(scope);
+    setPrintInitialTab('print');
     setAutoPrint(true);
     setActiveView('print');
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -127,6 +138,7 @@ export default function App() {
             onSelectChapter={(id) => openChapter(id)}
             onOpenPhotos={() => handleNavigate('photos')}
             onPrintAll={() => handleTriggerPrint('all')}
+            onOpenHtmlWorkspace={handleOpenHtmlWorkspace}
             onOpenLightbox={(photo) => setLightboxPhoto(photo)}
             bookmarkedIds={bookmarkedIds}
             onToggleBookmark={toggleBookmark}
@@ -164,6 +176,7 @@ export default function App() {
         {activeView === 'print' && (
           <PrintEditionView
             initialScope={printScope}
+            initialTab={printInitialTab}
             autoPrint={autoPrint}
             onAutoPrintHandled={() => setAutoPrint(false)}
             onBack={() => handleNavigate('catalog')}

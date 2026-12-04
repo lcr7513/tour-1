@@ -1,6 +1,6 @@
 import { ArrowRight, ZoomIn } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { ALL_ARCHIVE_PHOTOS, THEME_OPTIONS } from '../data/loadAnthology';
+import { ALL_ARCHIVE_PHOTOS, THEME_OPTIONS, TOTAL_PHOTOS_COUNT } from '../data/loadAnthology';
 import { ArchivePhotoItem, ThemeCategory } from '../types/anthology';
 import { EditorialImage } from './EditorialImage';
 
@@ -25,12 +25,12 @@ export function PhotoArchive({
       {/* Header */}
       <div className="space-y-4 pb-8 border-b border-[#E2DDD3]">
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-[#6B655D]">
-          FIELD PHOTOGRAPHY ARCHIVE · 29 PLATES
+          FIELD PHOTOGRAPHY ARCHIVE · {TOTAL_PHOTOS_COUNT} PLATES
         </p>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2.5 max-w-2xl">
             <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#1C1917] balance-text">
-              현장에서 기록한 29점의 답사 사진
+              현장에서 기록한 {TOTAL_PHOTOS_COUNT}점의 답사 사진
             </h1>
             <p className="text-sm sm:text-base text-[#57534E] leading-relaxed">
               헌법재판소 사무처와 백송, 국립세계문자박물관의 고서, 인천개항박물관과

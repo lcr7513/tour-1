@@ -1,10 +1,21 @@
-import { ArrowLeft, ArrowRight, Download, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  Eye,
+  Printer,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CHAPTERS, TOTAL_PHOTOS_COUNT } from '../data/loadAnthology';
 import { Chapter, SectionBlock } from '../types/anthology';
+import { buildStandaloneHtml, triggerBlobDownload } from '../utils/htmlExporter';
 
 interface PrintEditionViewProps {
   initialScope?: string; // 'all' or chapterId
+  initialTab?: 'print' | 'html-preview' | 'html-code';
   autoPrint?: boolean;
   onAutoPrintHandled: () => void;
   onBack: () => void;
@@ -12,21 +23,45 @@ interface PrintEditionViewProps {
 
 export function PrintEditionView({
   initialScope = 'all',
+  initialTab = 'print',
   autoPrint = false,
   onAutoPrintHandled,
   onBack,
 }: PrintEditionViewProps) {
   const [scope, setScope] = useState<string>(initialScope);
   const [includePhotos, setIncludePhotos] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<'print' | 'html-preview' | 'html-code'>(initialTab);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [generatedHtml, setGeneratedHtml] = useState<string>('');
+  const [statusMessage, setStatusMessage] = useState<string>('');
+  const [copiedHtml, setCopiedHtml] = useState<boolean>(false);
 
   useEffect(() => {
     setScope(initialScope);
   }, [initialScope]);
 
+  useEffect(() => {
+    setViewMode(initialTab);
+  }, [initialTab]);
+
+  // Reset cached HTML when scope or photo option changes
+  useEffect(() => {
+    setGeneratedHtml('');
+    setStatusMessage('');
+  }, [scope, includePhotos]);
+
   const targetChapters = useMemo(() => {
     if (scope === 'all') return CHAPTERS;
     return CHAPTERS.filter((c) => c.id === scope);
   }, [scope]);
+
+  useEffect(() => {
+    if (viewMode !== 'print' && !generatedHtml && !isExporting) {
+      void ensureHtmlGenerated();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, scope, includePhotos]);
 
   useEffect(() => {
     if (!autoPrint) return;
@@ -37,84 +72,275 @@ export function PrintEditionView({
     return () => window.clearTimeout(timer);
   }, [autoPrint, onAutoPrintHandled]);
 
+  const ensureHtmlGenerated = async (): Promise<string> => {
+    if (generatedHtml) return generatedHtml;
+    setIsExporting(true);
+    setStatusMessage('단독 HTML 문서를 생성하고 있습니다...');
+    try {
+      const html = await buildStandaloneHtml(targetChapters, {
+        includePhotos,
+        onProgress: (done, total) => setExportProgress({ done, total }),
+      });
+      setGeneratedHtml(html);
+      return html;
+    } finally {
+      setIsExporting(false);
+      setExportProgress(null);
+    }
+  };
+
+  const handleDownloadHtml = async () => {
+    if (isExporting) return;
+    try {
+      const html = await ensureHtmlGenerated();
+      const filename =
+        scope === 'all'
+          ? '현장에서_시작한_탐구_전체도록.html'
+          : `${targetChapters[0]?.number || '01'}장_${targetChapters[0]?.title || '탐구'}.html`;
+      triggerBlobDownload(html, filename);
+      const sizeMb = (new Blob([html]).size / (1024 * 1024)).toFixed(2);
+      setStatusMessage(`HTML 파일 생성 및 저장 요청 완료 (${sizeMb} MB · 사진 ${includePhotos ? '포함' : '제외'})`);
+    } catch {
+      setStatusMessage('HTML 생성 중 오류가 발생했습니다. 다시 시도해 주세요.');
+    }
+  };
+
+  const handleSwitchMode = async (mode: 'print' | 'html-preview' | 'html-code') => {
+    setViewMode(mode);
+    if (mode !== 'print' && !generatedHtml) {
+      await ensureHtmlGenerated();
+      setStatusMessage('단독 HTML 문서가 활성화되었습니다.');
+    }
+  };
+
+  const handleCopyHtml = async () => {
+    const html = await ensureHtmlGenerated();
+    try {
+      await navigator.clipboard.writeText(html);
+      setCopiedHtml(true);
+      setStatusMessage('전체 HTML 소스를 클립보드에 복사했습니다.');
+      window.setTimeout(() => setCopiedHtml(false), 2000);
+    } catch {
+      setStatusMessage('클립보드 복사가 제한되어 HTML 파일 저장을 이용해 주세요.');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF9F5]">
       {/* Non-printing Print & HTML Export Control Ribbon */}
       <div className="no-print sticky top-16 z-30 border-b border-[#E2DDD3] bg-[#F6F2EA]/95 backdrop-blur-sm">
-        <div className="max-w-[1040px] mx-auto px-5 sm:px-8 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#57534E] hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>돌아가기</span>
-            </button>
+        <div className="max-w-[1140px] mx-auto px-5 sm:px-8 py-4 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#57534E] hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>돌아가기</span>
+              </button>
 
-            <span className="text-[#C7BFB1]" aria-hidden="true">
-              /
-            </span>
+              <span className="text-[#C7BFB1]" aria-hidden="true">
+                /
+              </span>
 
-            <label htmlFor="print-scope" className="sr-only">
-              인쇄 범위 선택
-            </label>
-            <select
-              id="print-scope"
-              value={scope}
-              onChange={(e) => setScope(e.target.value)}
-              className="text-xs sm:text-sm font-medium bg-[#FBF9F5] border border-[#D5CEC2] rounded-md px-3 py-1.5 text-[#1C1917] max-w-[260px] truncate cursor-pointer focus:outline-none focus:border-[#1B3B48]"
-            >
-              <option value="all">전체 수록 내용 (19편 모두)</option>
-              {CHAPTERS.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.number}장 · {ch.title}
-                </option>
-              ))}
-            </select>
+              <label htmlFor="print-scope" className="sr-only">
+                출력 범위 선택
+              </label>
+              <select
+                id="print-scope"
+                value={scope}
+                onChange={(e) => setScope(e.target.value)}
+                className="text-xs sm:text-sm font-medium bg-[#FBF9F5] border border-[#D5CEC2] rounded-md px-3 py-1.5 text-[#1C1917] max-w-[260px] truncate cursor-pointer focus:outline-none focus:border-[#1B3B48]"
+              >
+                <option value="all">전체 수록 내용 (19편 모두)</option>
+                {CHAPTERS.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.number}장 · {ch.title}
+                  </option>
+                ))}
+              </select>
 
-            <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-[#44403C] cursor-pointer select-none pl-1">
-              <input
-                type="checkbox"
-                checked={includePhotos}
-                onChange={(e) => setIncludePhotos(e.target.checked)}
-                className="w-4 h-4 accent-[#1B3B48] rounded cursor-pointer"
-              />
-              <span>현장 사진 포함 ({TOTAL_PHOTOS_COUNT}장)</span>
-            </label>
+              <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-[#44403C] cursor-pointer select-none pl-1">
+                <input
+                  type="checkbox"
+                  checked={includePhotos}
+                  onChange={(e) => setIncludePhotos(e.target.checked)}
+                  className="w-4 h-4 accent-[#1B3B48] rounded cursor-pointer"
+                />
+                <span>현장 사진 포함 ({TOTAL_PHOTOS_COUNT}장)</span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadHtml}
+                disabled={isExporting}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-[#FBF9F5] hover:bg-[#EFEAE1] disabled:opacity-60 border border-[#D5CEC2] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-4 h-4 text-[#1B3B48]" aria-hidden="true" />
+                <span>
+                  {isExporting && exportProgress
+                    ? `HTML 생성 중 (${exportProgress.done}/${exportProgress.total})`
+                    : '단독 HTML 파일 저장'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (viewMode !== 'print') setViewMode('print');
+                  window.setTimeout(() => window.print(), 80);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-[#FBF9F5] bg-[#1B3B48] hover:bg-[#142D37] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>PDF로 인쇄 / 저장</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href="/monograph.html"
-              download="현장에서_시작한_탐구_전체도록.html"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-[#1C1917] bg-[#FBF9F5] hover:bg-[#EFEAE1] border border-[#D5CEC2] rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              <span>단독 HTML 파일 저장</span>
-            </a>
+          {/* Mode Tabs + Status */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DDD3]">
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="출력 보기 방식">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'print'}
+                onClick={() => handleSwitchMode('print')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  viewMode === 'print'
+                    ? 'bg-[#1C1917] text-[#FBF9F5]'
+                    : 'bg-[#EFEAE1] text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>A4 인쇄 미리보기</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-[#FBF9F5] bg-[#1B3B48] hover:bg-[#142D37] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Printer className="w-4 h-4" aria-hidden="true" />
-              <span>PDF로 인쇄 / 저장</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'html-preview'}
+                onClick={() => handleSwitchMode('html-preview')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  viewMode === 'html-preview'
+                    ? 'bg-[#1C1917] text-[#FBF9F5]'
+                    : 'bg-[#EFEAE1] text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>HTML 파일 미리보기</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'html-code'}
+                onClick={() => handleSwitchMode('html-code')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  viewMode === 'html-code'
+                    ? 'bg-[#1C1917] text-[#FBF9F5]'
+                    : 'bg-[#EFEAE1] text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>HTML 소스 보기</span>
+              </button>
+            </div>
+
+            <p className="text-xs text-[#6B655D]">
+              {statusMessage ||
+                `총 ${targetChapters.length}편 선택됨 · 인쇄 창에서 「PDF로 저장」 선택`}
+            </p>
           </div>
-        </div>
-
-        <div className="max-w-[1040px] mx-auto px-5 sm:px-8 pb-3">
-          <p className="text-xs text-[#6B655D]">
-            인쇄 창에서 대상을 「PDF로 저장」으로 선택하고 「배경 그래픽」 옵션을 켜면
-            전체 {targetChapters.length}편의 본문과 사진·도해가 A4 판형으로 깔끔하게 저장됩니다.
-          </p>
         </div>
       </div>
 
-      {/* Printable A4 Editorial Manuscript */}
-      <div className="max-w-[860px] mx-auto px-5 sm:px-8 py-10 pb-24 print:max-w-none print:p-0">
+      {/* Mode 2: Live Standalone HTML Iframe Preview */}
+      {viewMode === 'html-preview' && (
+        <div className="no-print max-w-[1140px] mx-auto px-5 sm:px-8 py-8 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#44403C]">
+              아래 화면은 저장되는 단독 HTML 파일의 실제 실행 화면입니다. 상단
+              「단독 HTML 파일 저장」으로 내려받거나 원본 파일(
+              <a
+                href="/monograph.html"
+                download="현장에서_시작한_탐구_전체도록.html"
+                className="underline text-[#1B3B48] font-medium"
+              >
+                monograph.html
+              </a>
+              )을 직접 받을 수 있습니다.
+            </p>
+            <button
+              type="button"
+              onClick={handleDownloadHtml}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] bg-[#1B3B48] hover:bg-[#142D37] rounded-md cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>이 HTML 내려받기</span>
+            </button>
+          </div>
+          {isExporting ? (
+            <div className="py-24 text-center border border-[#E2DDD3] rounded-lg bg-[#F6F2EA] text-sm text-[#57534E]">
+              단독 HTML 문서를 생성하고 있습니다...
+              {exportProgress ? ` (${exportProgress.done}/${exportProgress.total})` : ''}
+            </div>
+          ) : (
+            <iframe
+              title="단독 HTML 파일 미리보기"
+              srcDoc={generatedHtml}
+              className="w-full h-[78vh] border border-[#D5CEC2] rounded-lg bg-white"
+            />
+          )}
+        </div>
+      )}
+
+      {/* Mode 3: HTML Source Code Inspector + Copy */}
+      {viewMode === 'html-code' && (
+        <div className="no-print max-w-[1140px] mx-auto px-5 sm:px-8 py-8 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-[#44403C]">
+              생성된 단독 HTML 소스 코드 (앞부분 40,000자 미리보기 · 복사 시 전체 코드가 복사됩니다)
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyHtml}
+              disabled={isExporting}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] bg-[#1B3B48] hover:bg-[#142D37] rounded-md cursor-pointer"
+            >
+              {copiedHtml ? (
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{copiedHtml ? '복사 완료' : '전체 HTML 복사'}</span>
+            </button>
+          </div>
+          <textarea
+            readOnly
+            value={
+              isExporting
+                ? 'HTML 소스 생성 중...'
+                : generatedHtml.slice(0, 40000) +
+                  (generatedHtml.length > 40000
+                    ? '\n\n... (전체 코드는 상단 복사 또는 파일 저장 버튼으로 내려받으실 수 있습니다)'
+                    : '')
+            }
+            className="w-full h-[65vh] p-4 font-mono text-xs bg-[#1C1917] text-[#FBF9F5] rounded-lg border border-[#3F3A36] focus:outline-none"
+          />
+        </div>
+      )}
+
+      {/* Mode 1 (and always active during @media print): A4 Editorial Manuscript */}
+      <div
+        className={`max-w-[860px] mx-auto px-5 sm:px-8 py-10 pb-24 print:max-w-none print:p-0 ${
+          viewMode !== 'print' ? 'hidden print:block' : ''
+        }`}
+      >
         {scope === 'all' && (
           <>
             <header className="pb-10 mb-10 border-b-2 border-[#1C1917]">
@@ -126,7 +352,7 @@ export function PrintEditionView({
               </h1>
               <p className="text-sm sm:text-base text-[#44403C] mt-3 leading-relaxed">
                 19편의 박물관·현장 답사 탐구 기록, 170개 세부 단원, 113건의 참고문헌,
-                그리고 29장의 원본 답사 사진을 한 권의 인쇄판으로 수록했습니다.
+                그리고 {TOTAL_PHOTOS_COUNT}장의 원본 답사 사진을 한 권의 인쇄판으로 수록했습니다.
               </p>
             </header>
 

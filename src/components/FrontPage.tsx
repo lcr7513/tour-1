@@ -15,6 +15,7 @@ interface FrontPageProps {
   onSelectChapter: (chapterId: string) => void;
   onOpenPhotos: () => void;
   onPrintAll: () => void;
+  onOpenHtmlWorkspace: () => void;
   onOpenLightbox: (photo: ArchivePhotoItem) => void;
   bookmarkedIds: string[];
   onToggleBookmark: (chapterId: string) => void;
@@ -28,6 +29,7 @@ export function FrontPage({
   onSelectChapter,
   onOpenPhotos,
   onPrintAll,
+  onOpenHtmlWorkspace,
   onOpenLightbox,
   bookmarkedIds,
   onToggleBookmark,
@@ -141,14 +143,14 @@ export function FrontPage({
                     <span>전체 PDF 인쇄</span>
                   </button>
 
-                  <a
-                    href="/monograph.html"
-                    download="현장에서_시작한_탐구_전체도록.html"
-                    className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium text-[#1C1917] bg-[#FBF9F5] hover:bg-[#EFEAE1] border border-[#D5CEC2] rounded-md transition-colors"
+                  <button
+                    type="button"
+                    onClick={onOpenHtmlWorkspace}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium text-[#1C1917] bg-[#FBF9F5] hover:bg-[#EFEAE1] border border-[#D5CEC2] rounded-md transition-colors cursor-pointer"
                   >
                     <Download className="w-4 h-4 text-[#1B3B48]" aria-hidden="true" />
-                    <span>HTML 저장</span>
-                  </a>
+                    <span>HTML 저장·미리보기</span>
+                  </button>
                 </div>
 
                 {/* Spotlight Switcher Tabs */}
