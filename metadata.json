@@ -1,0 +1,6 @@
+{
+  "name": "현장에서 시작한 탐구 · 박물관 여행 도록",
+  "description": "19편의 박물관·현장 답사 탐구 기록과 29장의 답사 사진 아카이브를 담은 인터랙티브 디지털 도록",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
